@@ -34,20 +34,27 @@ describe("buildEtapiSearchQuery", () => {
     expect(q).toBe("note.isProtected = false squirreldisk");
   });
 
-  it("объединяет текст и выбранные темы без дублей", () => {
-    const q = buildEtapiSearchQuery({
+  it("объединяет темы по ИЛИ по умолчанию и по И при topicMode=and", () => {
+    const qOr = buildEtapiSearchQuery({
       text: "радар",
       topics: ["bb", "BB", "архив"],
     });
-    expect(q).toBe("note.isProtected = false радар #topic=bb #topic=архив");
+    expect(qOr).toBe("note.isProtected = false радар (#topic=bb OR #topic=архив)");
+
+    const qAnd = buildEtapiSearchQuery({
+      text: "радар",
+      topics: ["bb", "архив"],
+      topicMode: "and",
+    });
+    expect(qAnd).toBe("note.isProtected = false радар #topic=bb #topic=архив");
   });
 
-  it("экранирует значения с пробелами", () => {
+  it("берёт в кавычки значения с дефисом и пробелами", () => {
     const q = buildEtapiSearchQuery({
       text: "",
-      topics: ["общие заметки"],
+      topics: ["github-radar", "общие заметки"],
     });
-    expect(q).toBe('note.isProtected = false #topic="общие заметки"');
+    expect(q).toBe('note.isProtected = false (#topic="github-radar" OR #topic="общие заметки")');
   });
 
   it("использует сортировку недавних для пустого запроса с recentFallback", () => {

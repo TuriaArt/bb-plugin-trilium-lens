@@ -32,6 +32,7 @@ export const rpcContract = defineRpcContract({
   trilium_recent: {
     input: z.object({
       limit: z.number().int().min(1).max(50).default(20),
+      includePreview: z.boolean().optional(),
       project: z.string().trim().max(120).optional(),
       ancestorNoteId: z.string().trim().max(64).optional(),
     }).optional(),
@@ -91,5 +92,23 @@ export const rpcContract = defineRpcContract({
   trilium_ask_agent: {
     input: askAgentInputSchema,
     output: rpcResultSchema(askAgentOutputSchema),
+  },
+  trilium_open_desktop: {
+    input: z.object({ noteId: z.string().trim().min(1).max(64) }),
+    output: rpcResultSchema(
+      z.object({
+        method: z.enum(["activated", "launched", "clipboard_only"]),
+        noteUrl: z.string(),
+      }),
+    ),
+  },
+  trilium_open_browser: {
+    input: z.object({ noteId: z.string().trim().min(1).max(64) }),
+    output: rpcResultSchema(
+      z.object({
+        opened: z.boolean(),
+        noteUrl: z.string(),
+      }),
+    ),
   },
 });

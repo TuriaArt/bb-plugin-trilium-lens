@@ -15,6 +15,7 @@ describe("Trilium live read-only integration", () => {
     const search = await client.search({
       text: "GitHub",
       topics: [],
+      topicMode: "or",
       limit: 5,
       offset: 0,
     });

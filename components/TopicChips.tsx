@@ -1,10 +1,12 @@
 import React from "react";
 import { S } from "../lib/strings";
-import type { Topic } from "../lib/types";
+import type { Topic, TopicMode } from "../lib/types";
 
 interface TopicChipsProps {
   topics: Topic[];
   selectedTopics: string[];
+  topicMode: TopicMode;
+  onChangeTopicMode: (mode: TopicMode) => void;
   isLoading: boolean;
   error?: string | null;
   onToggle: (value: string) => void;
@@ -16,6 +18,8 @@ interface TopicChipsProps {
 export function TopicChips({
   topics,
   selectedTopics,
+  topicMode,
+  onChangeTopicMode,
   isLoading,
   error,
   onToggle,
@@ -28,12 +32,40 @@ export function TopicChips({
   return (
     <div className="tl-topics-section" aria-label={S.topicsTitle}>
       <div className="tl-topics-header">
-        <span className="tl-section-label">
-          {S.topicsTitle}
-          {selectedTopics.length >= 2 && (
-            <span className="tl-topics-and-hint"> · {S.topicsAndHint}</span>
+        <div className="tl-topics-title-group">
+          <span className="tl-section-label">{S.topicsTitle}</span>
+          {topics.length > 0 && (
+            <div
+              className="tl-mode-toggle"
+              role="group"
+              aria-label={topicMode === "or" ? S.topicsModeOrHint : S.topicsModeAndHint}
+            >
+              <button
+                type="button"
+                className={`tl-mode-btn ${topicMode === "or" ? "tl-mode-btn-active" : ""}`}
+                onClick={() => onChangeTopicMode("or")}
+                aria-pressed={topicMode === "or"}
+                title={S.topicsModeOrHint}
+              >
+                {S.topicsOrLabel}
+              </button>
+              <button
+                type="button"
+                className={`tl-mode-btn ${topicMode === "and" ? "tl-mode-btn-active" : ""}`}
+                onClick={() => onChangeTopicMode("and")}
+                aria-pressed={topicMode === "and"}
+                title={S.topicsModeAndHint}
+              >
+                {S.topicsAndLabel}
+              </button>
+            </div>
           )}
-        </span>
+          {selectedTopics.length >= 2 && (
+            <span className="tl-topics-and-hint">
+              {topicMode === "or" ? S.topicsModeOrHint : S.topicsModeAndHint}
+            </span>
+          )}
+        </div>
         <div className="tl-topics-actions">
           {selectedTopics.length > 0 && (
             <button type="button" className="tl-link-btn" onClick={onClearAll}>

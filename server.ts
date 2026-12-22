@@ -1,11 +1,79 @@
+import { execFile } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { createTriliumClient, DEFAULT_TRILIUM_BASE_URL } from "./lib/etapi.js";
+import { buildNoteUrl, createTriliumClient, DEFAULT_TRILIUM_BASE_URL } from "./lib/etapi.js";
 import { rpcContract } from "./lib/rpc-contract.js";
 import { S } from "./lib/strings.js";
 
 export { rpcContract };
 
 const CHANGED_CHANNEL = "trilium-lens-changed";
+
+function findTriliumExe(): string | null {
+  if (process.platform !== "win32") return null;
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+  const rootDir = path.join(localAppData, "trilium");
+  const direct = path.join(rootDir, "trilium.exe");
+  if (existsSync(direct)) return direct;
+  if (existsSync(rootDir)) {
+    try {
+      const dirs = readdirSync(rootDir)
+        .filter((d) => d.startsWith("app-"))
+        .sort()
+        .reverse();
+      for (const d of dirs) {
+        const candidate = path.join(rootDir, d, "trilium.exe");
+        if (existsSync(candidate)) return candidate;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return null;
+}
+
+function activateOrLaunchTriliumDesktop(): Promise<"activated" | "launched" | "clipboard_only"> {
+  if (process.platform === "win32") {
+    const psScript = `
+$proc = Get-Process -Name "trilium" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+if ($proc) {
+  Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class Win32Focus { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd); [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow); }' -ErrorAction SilentlyContinue | Out-Null
+  [Win32Focus]::ShowWindowAsync($proc.MainWindowHandle, 9) | Out-Null
+  [Win32Focus]::SetForegroundWindow($proc.MainWindowHandle) | Out-Null
+  Write-Output "activated"
+} else {
+  Write-Output "not_running"
+}
+`;
+    return new Promise((resolve) => {
+      execFile(
+        "powershell.exe",
+        ["-NoProfile", "-Command", psScript],
+        { timeout: 6_000, windowsHide: true },
+        (_err, stdout) => {
+          if (String(stdout ?? "").includes("activated")) {
+            resolve("activated");
+            return;
+          }
+          const exe = findTriliumExe();
+          if (exe) {
+            try {
+              execFile(exe, [], { windowsHide: false }, () => {});
+              resolve("launched");
+              return;
+            } catch {
+              // fall through
+            }
+          }
+          resolve("clipboard_only");
+        },
+      );
+    });
+  }
+  return Promise.resolve("clipboard_only");
+}
 
 export default async function plugin(bb: BbPluginApi) {
   const client = createTriliumClient({
@@ -43,6 +111,37 @@ export default async function plugin(bb: BbPluginApi) {
         });
       }
       return result;
+    },
+
+    trilium_open_desktop: async ({ noteId }) => {
+      const method = await activateOrLaunchTriliumDesktop();
+      return {
+        ok: true as const,
+        data: {
+          method,
+          noteUrl: buildNoteUrl(DEFAULT_TRILIUM_BASE_URL, noteId),
+        },
+      };
+    },
+
+    trilium_open_browser: async ({ noteId }) => {
+      const noteUrl = buildNoteUrl(DEFAULT_TRILIUM_BASE_URL, noteId);
+      const opened = await new Promise<boolean>((resolve) => {
+        const cmd =
+          process.platform === "win32"
+            ? "cmd.exe"
+            : process.platform === "darwin"
+              ? "open"
+              : "xdg-open";
+        const args = process.platform === "win32" ? ["/c", "start", "", noteUrl] : [noteUrl];
+        execFile(cmd, args, { windowsHide: true, timeout: 8_000 }, (err) => {
+          resolve(!err);
+        });
+      });
+      return {
+        ok: true as const,
+        data: { opened, noteUrl },
+      };
     },
 
     trilium_ask_agent: async ({ noteId, question }) => {

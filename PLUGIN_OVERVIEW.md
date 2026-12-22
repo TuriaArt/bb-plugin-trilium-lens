@@ -3,9 +3,11 @@
 Trilium Lens adds a sidebar panel and a Bento widget inside BB that connect directly to your local Trilium Notes instance over ETAPI.
 
 - **Full-text and label search**: query by text, quoted phrases, `#label=value`, and `#!label` negations, with 250 ms debounce and paginated loading.
-- **Hover and keyboard preview cards**: each compact result row shows title, note type, parent path, and labels; hovering or focusing with `Tab` and `Enter` opens an overlay with a sanitized 600-character preview, clickable relations, modified date, **Open in Trilium**, and **Ask Agent** (spawns a BB thread pre-loaded with the sanitized note preview).
-- **Topic chip map**: aggregates `#topic` labels across your notes with counts; select up to 5 chips to combine with text search.
+- **Click-to-open resizable preview modal**: click any note card to open a preview dialog with a fixed header/footer (actions are never clipped) and a scrollable body showing a sanitized 600-character preview, clickable relations, and labels. Resize from any edge or corner; the size persists in `localStorage`.
+- **Flexible feed and layout**: switch between **Compact**, **Medium**, and **Expanded** card density, and between **1 column**, **2 columns**, and full-width responsive **Grid** (3–4 columns on wide screens).
+- **Topic chip map**: aggregates `#topic` labels across your notes with counts; select up to 5 chips with an **OR / AND** toggle (defaults to **OR**) combined with text search.
 - **Per-project scope**: when opened inside a BB project, switch between the current project and the full knowledge base, auto-matching by Trilium folder name or `#project` label, or pin a custom folder and `#project` label per BB project.
+- **Three ways to open + Ask Agent**: open notes **In panel** (BB side panel, requires Trilium Network access), **In browser** (full Trilium web UI on the exact note), **In Trilium** (focuses/launches the desktop app and copies the note title for `Ctrl+K`), or click **Ask Agent** to spawn a BB thread with the sanitized preview.
 - **Quick capture**: write a note directly into a chosen Trilium branch with labels, preserving your typed text if Trilium is offline.
 
 ## How it works

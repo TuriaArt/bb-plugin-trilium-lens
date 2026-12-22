@@ -66,11 +66,42 @@ describe("createTriliumClient", () => {
     });
 
     const client = createTriliumClient({ runner });
-    const res = await client.search({ text: "тест", topics: [], limit: 50, offset: 0 });
+    const res = await client.search({ text: "тест", topics: [], topicMode: "or", limit: 50, offset: 0 });
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.data.items.map((x) => x.id)).toEqual(["n1"]);
       expect(res.data.items[0].parentPath).toEqual(["BB"]);
+    }
+  });
+
+  it("санитизирует превью в списке при includePreview=true", async () => {
+    const runner = vi.fn<EtapiWorkerRunner>().mockResolvedValue({
+      ok: true,
+      data: {
+        hasMore: false,
+        items: [
+          {
+            note: { noteId: "n1", title: "Заметка", type: "text", mime: "text/html", isProtected: false, attributes: [] },
+            parentPath: [],
+            relations: [],
+            content: "<p>Привет <b>мир</b></p><script>bad()</script>",
+          },
+        ],
+      },
+    });
+    const client = createTriliumClient({ runner });
+    const res = await client.search({
+      text: "привет",
+      topics: [],
+      topicMode: "or",
+      includePreview: true,
+      limit: 20,
+      offset: 0,
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.items[0].preview).toContain("Привет мир");
+      expect(res.data.items[0].preview).not.toContain("bad");
     }
   });
 
@@ -117,7 +148,7 @@ describe("createTriliumClient", () => {
   it("возвращает VALIDATION при пустом поиске", async () => {
     const runner = vi.fn<EtapiWorkerRunner>();
     const client = createTriliumClient({ runner });
-    const res = await client.search({ text: "   ", topics: [], limit: 50, offset: 0 });
+    const res = await client.search({ text: "   ", topics: [], topicMode: "or", limit: 50, offset: 0 });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.code).toBe("VALIDATION");
     expect(runner).not.toHaveBeenCalled();
@@ -129,7 +160,7 @@ describe("createTriliumClient", () => {
       errorCode: "TRILIUM_UNAVAILABLE",
     });
     const client = createTriliumClient({ runner });
-    const res = await client.search({ text: "радар", topics: [], limit: 50, offset: 0 });
+    const res = await client.search({ text: "радар", topics: [], topicMode: "or", limit: 50, offset: 0 });
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.code).toBe("TRILIUM_UNAVAILABLE");
@@ -172,6 +203,7 @@ describe("createTriliumClient", () => {
     const sRes = await client.search({
       text: "",
       topics: [],
+      topicMode: "or",
       ancestorNoteId: "branch_alpha",
       project: "docs",
       limit: 20,

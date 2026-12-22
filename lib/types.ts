@@ -48,9 +48,20 @@ export type Topic = z.infer<typeof topicSchema>;
 /**
  * Параметры поиска (см. data-model.md -> SearchQuery).
  */
+export const topicModeSchema = z.enum(["or", "and"]);
+export type TopicMode = z.infer<typeof topicModeSchema>;
+
+export const feedViewModeSchema = z.enum(["compact", "medium", "expanded"]);
+export type FeedViewMode = z.infer<typeof feedViewModeSchema>;
+
+export const layoutModeSchema = z.enum(["list", "cols2", "grid"]);
+export type LayoutMode = z.infer<typeof layoutModeSchema>;
+
 export const searchQuerySchema = z.object({
   text: z.string().default(""),
   topics: z.array(z.string().min(1)).max(5).default([]),
+  topicMode: topicModeSchema.default("or"),
+  includePreview: z.boolean().optional(),
   project: z.string().trim().max(120).optional(),
   ancestorNoteId: z.string().trim().max(64).optional(),
   limit: z.number().int().min(1).max(50).default(50),

@@ -54,6 +54,7 @@ export type WorkerRequest =
       timeoutMs: number;
       query: string;
       ancestorNoteId?: string;
+      includePreview?: boolean;
       limit: number;
       offset: number;
     }
@@ -224,7 +225,18 @@ async function run() {
     for (const n of page) {
       const parentPath = await resolveParentPath(n, cache);
       const relations = await enrichRelations(n, cache);
-      enriched.push({ note: n, parentPath, relations });
+      let content = "";
+      if (req.includePreview) {
+        try {
+          const contentResp = await etapiFetch("/notes/" + encodeURIComponent(n.noteId) + "/content");
+          if (contentResp.ok) {
+            content = await contentResp.text();
+          }
+        } catch {
+          // пропускаем превью при ошибке чтения отдельной заметки
+        }
+      }
+      enriched.push({ note: n, parentPath, relations, content });
     }
     return { ok: true, data: { items: enriched, hasMore } };
   }
@@ -505,7 +517,7 @@ export interface TriliumEtapiClient {
   readonly baseUrl: string;
   status(): Promise<RpcResult<{ connected: boolean; baseUrl: string; triliumVersion?: string; checkedAt: string }>>;
   search(query: SearchQuery): Promise<RpcResult<SearchResult>>;
-  recent(options?: number | { limit?: number; project?: string; ancestorNoteId?: string }): Promise<RpcResult<SearchResult>>;
+  recent(options?: number | { limit?: number; includePreview?: boolean; project?: string; ancestorNoteId?: string }): Promise<RpcResult<SearchResult>>;
   noteDetail(noteId: string): Promise<RpcResult<{ note: TriliumNote; relations: NoteRelation[]; contentPreview: string; truncated: boolean }>>;
   topics(options?: boolean | { refresh?: boolean; project?: string; ancestorNoteId?: string }): Promise<RpcResult<{ topics: Topic[]; generatedAt: string; cached: boolean }>>;
   projectLabels(refresh?: boolean): Promise<RpcResult<{ labels: Topic[] }>>;
@@ -538,6 +550,7 @@ export function createTriliumClient(options?: {
     limit: number,
     offset: number,
     ancestorNoteId?: string,
+    includePreview?: boolean,
   ): Promise<RpcResult<SearchResult>> => {
     const localErr = ensureLocal();
     if (localErr) return { ok: false, error: localErr };
@@ -550,6 +563,7 @@ export function createTriliumClient(options?: {
       timeoutMs: ETAPI_TIMEOUT_MS,
       query: etapiQuery,
       ancestorNoteId: cleanAncestor,
+      includePreview: Boolean(includePreview),
       limit,
       offset,
     });
@@ -561,7 +575,7 @@ export function createTriliumClient(options?: {
     }
 
     const data = resp.data as {
-      items?: Array<{ note: RawEtapiNote; parentPath?: string[]; relations?: NoteRelation[] }>;
+      items?: Array<{ note: RawEtapiNote; parentPath?: string[]; relations?: NoteRelation[]; content?: string }>;
       hasMore?: boolean;
     };
 
@@ -569,11 +583,16 @@ export function createTriliumClient(options?: {
     const items: TriliumNote[] = [];
     for (const entry of rawItems) {
       if (!entry?.note || entry.note.isProtected) continue;
+      const preview =
+        includePreview && entry.content
+          ? sanitizeToPreview(String(entry.content), 420).text
+          : "";
       items.push(
         mapRawNote(
           entry.note,
           Array.isArray(entry.parentPath) ? entry.parentPath : [],
           Array.isArray(entry.relations) ? entry.relations : [],
+          preview,
         ),
       );
     }
@@ -628,10 +647,11 @@ export function createTriliumClient(options?: {
       const etapiQuery = buildEtapiSearchQuery({
         text: query.text,
         topics: query.topics,
+        topicMode: query.topicMode,
         project: query.project,
         recentFallback: !hasText && !hasTopics,
       });
-      return runSearchInternal(etapiQuery, limit, offset, query.ancestorNoteId);
+      return runSearchInternal(etapiQuery, limit, offset, query.ancestorNoteId, query.includePreview);
     },
 
     async recent(options) {
@@ -643,7 +663,7 @@ export function createTriliumClient(options?: {
         project: opts.project,
         recentFallback: true,
       });
-      return runSearchInternal(etapiQuery, safeLimit, 0, opts.ancestorNoteId);
+      return runSearchInternal(etapiQuery, safeLimit, 0, opts.ancestorNoteId, opts.includePreview);
     },
 
     async noteDetail(noteId) {

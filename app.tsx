@@ -8,13 +8,14 @@ import {
   useSdk,
 } from "@get-bb/plugin-sdk/app";
 import { CaptureBox } from "./components/CaptureBox";
+import { NotePreviewModal } from "./components/NotePreviewModal";
 import { ProjectScopeBar } from "./components/ProjectScopeBar";
 import { ResultCard } from "./components/ResultCard";
 import { SearchBar } from "./components/SearchBar";
 import { TopicChips } from "./components/TopicChips";
 import { useTrilium } from "./hooks/useTrilium";
 import { S } from "./lib/strings";
-import type { BranchOption, ProjectBinding, Topic } from "./lib/types";
+import type { BranchOption, ProjectBinding, Topic, TriliumNote } from "./lib/types";
 
 function readSavedBinding(storageKey: string): ProjectBinding | null {
   try {
@@ -89,6 +90,7 @@ function TriliumLensView({
     bindingKey ? readSavedBinding(bindingKey) : null,
   );
   const [scopeConfigOpen, setScopeConfigOpen] = useState(false);
+  const [previewNote, setPreviewNote] = useState<TriliumNote | null>(null);
 
   // Перечитываем привязку при смене проекта
   useEffect(() => {
@@ -234,7 +236,7 @@ function TriliumLensView({
     void trilium.loadProjectLabels(false);
   }, [trilium]);
 
-  const handleOpenNote = useCallback(
+  const handleOpenInPanel = useCallback(
     async (url: string) => {
       const opened = navigate.openUrl(url);
       try {
@@ -247,6 +249,20 @@ function TriliumLensView({
       }
     },
     [navigate, trilium],
+  );
+
+  const handleOpenDesktop = useCallback(
+    async (noteId: string, noteTitle: string) => {
+      await trilium.openInDesktop(noteId, noteTitle);
+    },
+    [trilium],
+  );
+
+  const handleOpenBrowser = useCallback(
+    async (noteId: string, url: string) => {
+      await trilium.openInBrowser(noteId, url);
+    },
+    [trilium],
   );
 
   const handleAskAgent = useCallback(
@@ -311,6 +327,8 @@ function TriliumLensView({
       <TopicChips
         topics={trilium.topics}
         selectedTopics={trilium.selectedTopics}
+        topicMode={trilium.topicMode}
+        onChangeTopicMode={trilium.setTopicMode}
         isLoading={trilium.isLoadingTopics}
         error={trilium.topicsError}
         onToggle={trilium.toggleTopic}
@@ -337,12 +355,79 @@ function TriliumLensView({
             ? S.searchRecentTitle
             : S.searchResultsCount(trilium.items.length)}
         </span>
-        {trilium.tookMs !== null && !trilium.isSearching && (
-          <span>{trilium.tookMs} мс</span>
-        )}
+        <div className="tl-results-meta-right">
+          {!compact && (
+            <div className="tl-mode-toggle" role="group" aria-label="Количество колонок">
+              <button
+                type="button"
+                className={`tl-mode-btn ${trilium.layoutMode === "list" ? "tl-mode-btn-active" : ""}`}
+                onClick={() => trilium.setLayoutMode("list")}
+                aria-pressed={trilium.layoutMode === "list"}
+                title={S.layoutListTitle}
+              >
+                {S.layoutList}
+              </button>
+              <button
+                type="button"
+                className={`tl-mode-btn ${trilium.layoutMode === "cols2" ? "tl-mode-btn-active" : ""}`}
+                onClick={() => trilium.setLayoutMode("cols2")}
+                aria-pressed={trilium.layoutMode === "cols2"}
+                title={S.layoutCols2Title}
+              >
+                {S.layoutCols2}
+              </button>
+              <button
+                type="button"
+                className={`tl-mode-btn ${trilium.layoutMode === "grid" ? "tl-mode-btn-active" : ""}`}
+                onClick={() => trilium.setLayoutMode("grid")}
+                aria-pressed={trilium.layoutMode === "grid"}
+                title={S.layoutGridTitle}
+              >
+                {S.layoutGrid}
+              </button>
+            </div>
+          )}
+          <div className="tl-mode-toggle" role="group" aria-label="Вид ленты">
+            <button
+              type="button"
+              className={`tl-mode-btn ${trilium.viewMode === "compact" ? "tl-mode-btn-active" : ""}`}
+              onClick={() => trilium.setViewMode("compact")}
+              aria-pressed={trilium.viewMode === "compact"}
+              title={S.viewCompactTitle}
+            >
+              {S.viewCompact}
+            </button>
+            <button
+              type="button"
+              className={`tl-mode-btn ${trilium.viewMode === "medium" ? "tl-mode-btn-active" : ""}`}
+              onClick={() => trilium.setViewMode("medium")}
+              aria-pressed={trilium.viewMode === "medium"}
+              title={S.viewMediumTitle}
+            >
+              {S.viewMedium}
+            </button>
+            <button
+              type="button"
+              className={`tl-mode-btn ${trilium.viewMode === "expanded" ? "tl-mode-btn-active" : ""}`}
+              onClick={() => trilium.setViewMode("expanded")}
+              aria-pressed={trilium.viewMode === "expanded"}
+              title={S.viewExpandedTitle}
+            >
+              {S.viewExpanded}
+            </button>
+          </div>
+          {trilium.tookMs !== null && !trilium.isSearching && (
+            <span>{trilium.tookMs} мс</span>
+          )}
+        </div>
       </div>
 
-      <div className="tl-results-list" role="list">
+      <div
+        className={`tl-results-list ${
+          compact ? "tl-layout-list" : `tl-layout-${trilium.layoutMode}`
+        }`}
+        role="list"
+      >
         {trilium.items.length === 0 && !trilium.isSearching && !trilium.searchError ? (
           <div className="tl-empty-state">
             <div className="tl-empty-title">
@@ -375,16 +460,9 @@ function TriliumLensView({
             <div key={note.id} role="listitem">
               <ResultCard
                 note={note}
-                baseUrl={trilium.baseUrl}
                 compact={compact}
-                onFetchDetail={trilium.fetchNoteDetail}
-                onOpenNote={(url) => void handleOpenNote(url)}
-                onAskAgent={handleAskAgent}
-                onSelectTopic={(t) => {
-                  if (!trilium.selectedTopics.includes(t)) {
-                    trilium.toggleTopic(t);
-                  }
-                }}
+                viewMode={trilium.viewMode}
+                onOpenPreview={setPreviewNote}
                 onOpenRelation={handleOpenRelation}
               />
             </div>
@@ -412,6 +490,26 @@ function TriliumLensView({
         defaultProjectLabel={effectiveProjectLabel || undefined}
         onCapture={trilium.captureNote}
       />
+
+      {previewNote && (
+        <NotePreviewModal
+          note={previewNote}
+          baseUrl={trilium.baseUrl}
+          pluginId={pluginId}
+          onClose={() => setPreviewNote(null)}
+          onFetchDetail={trilium.fetchNoteDetail}
+          onOpenDesktop={(noteId, noteTitle) => void handleOpenDesktop(noteId, noteTitle)}
+          onOpenBrowser={(noteId, url) => void handleOpenBrowser(noteId, url)}
+          onOpenInPanel={(url) => void handleOpenInPanel(url)}
+          onAskAgent={handleAskAgent}
+          onSelectTopic={(t) => {
+            if (!trilium.selectedTopics.includes(t)) {
+              trilium.toggleTopic(t);
+            }
+          }}
+          onOpenRelation={handleOpenRelation}
+        />
+      )}
     </div>
   );
 }

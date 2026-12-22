@@ -16,7 +16,7 @@ export interface ParsedSearchInput {
 function quoteIfNeeded(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return "";
-  if (/^[\p{L}\p{N}_./-]+$/u.test(trimmed)) {
+  if (/^[\p{L}\p{N}_]+$/u.test(trimmed)) {
     return trimmed;
   }
   const escaped = trimmed.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -88,6 +88,7 @@ export function parseSearchInput(rawText: string): ParsedSearchInput {
 export function buildEtapiSearchQuery(input: {
   text: string;
   topics: string[];
+  topicMode?: "or" | "and";
   project?: string;
   recentFallback?: boolean;
 }): string {
@@ -118,11 +119,23 @@ export function buildEtapiSearchQuery(input: {
   }
 
   const seenTopics = new Set<string>();
+  const topicClauses: string[] = [];
   for (const topic of input.topics) {
     const clean = topic.trim();
     if (!clean || seenTopics.has(clean.toLowerCase())) continue;
     seenTopics.add(clean.toLowerCase());
-    parts.push(`#topic=${quoteIfNeeded(clean)}`);
+    topicClauses.push(`#topic=${quoteIfNeeded(clean)}`);
+  }
+
+  if (topicClauses.length === 1) {
+    parts.push(topicClauses[0]);
+  } else if (topicClauses.length > 1) {
+    const mode = input.topicMode === "and" ? "and" : "or";
+    if (mode === "or") {
+      parts.push(`(${topicClauses.join(" OR ")})`);
+    } else {
+      parts.push(...topicClauses);
+    }
   }
 
   if (input.recentFallback && parsed.terms.length === 0 && parsed.labels.length === 0 && seenTopics.size === 0) {

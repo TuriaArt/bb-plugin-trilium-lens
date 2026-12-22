@@ -5,9 +5,12 @@ import { S } from "../lib/strings";
 import type {
   BranchOption,
   CaptureInput,
+  FeedViewMode,
+  LayoutMode,
   NoteRelation,
   RpcError,
   Topic,
+  TopicMode,
   TriliumNote,
   WidgetConnectionState,
 } from "../lib/types";
@@ -41,7 +44,59 @@ export function useTrilium(projectFilter?: ActiveProjectFilter) {
 
   const [queryText, setQueryText] = useState("");
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
+  const [topicMode, setTopicModeState] = useState<TopicMode>(() => {
+    try {
+      return window.localStorage.getItem("trilium-lens:topicMode") === "and" ? "and" : "or";
+    } catch {
+      return "or";
+    }
+  });
+  const [viewMode, setViewModeState] = useState<FeedViewMode>(() => {
+    try {
+      const saved = window.localStorage.getItem("trilium-lens:viewMode");
+      if (saved === "medium" || saved === "expanded") return saved;
+    } catch {
+      // ignore
+    }
+    return "compact";
+  });
+  const [layoutMode, setLayoutModeState] = useState<LayoutMode>(() => {
+    try {
+      const saved = window.localStorage.getItem("trilium-lens:layoutMode");
+      if (saved === "cols2" || saved === "grid") return saved;
+    } catch {
+      // ignore
+    }
+    return "list";
+  });
   const [items, setItems] = useState<TriliumNote[]>([]);
+
+  const setTopicMode = useCallback((mode: TopicMode) => {
+    setTopicModeState(mode);
+    try {
+      window.localStorage.setItem("trilium-lens:topicMode", mode);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const setViewMode = useCallback((mode: FeedViewMode) => {
+    setViewModeState(mode);
+    try {
+      window.localStorage.setItem("trilium-lens:viewMode", mode);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const setLayoutMode = useCallback((mode: LayoutMode) => {
+    setLayoutModeState(mode);
+    try {
+      window.localStorage.setItem("trilium-lens:layoutMode", mode);
+    } catch {
+      // ignore
+    }
+  }, []);
   const [isRecentMode, setIsRecentMode] = useState(true);
   const [hasMore, setHasMore] = useState(false);
   const [tookMs, setTookMs] = useState<number | null>(null);
@@ -125,7 +180,7 @@ export function useTrilium(projectFilter?: ActiveProjectFilter) {
         setIsLoadingTopics(false);
       }
     },
-    [activeProject, activeAncestor],
+    [activeProject, activeAncestor, topicMode, viewMode],
   );
 
   const loadProjectLabels = useCallback(async (refresh = false) => {
@@ -166,10 +221,13 @@ export function useTrilium(projectFilter?: ActiveProjectFilter) {
       setSearchError(null);
 
       try {
+        const includePreview = viewMode !== "compact";
         const res = hasFilter
           ? await rpcRef.current.call("trilium_search", {
               text,
               topics: topicList,
+              topicMode,
+              includePreview,
               ...(activeProject ? { project: activeProject } : {}),
               ...(activeAncestor ? { ancestorNoteId: activeAncestor } : {}),
               limit: 50,
@@ -177,6 +235,7 @@ export function useTrilium(projectFilter?: ActiveProjectFilter) {
             })
           : await rpcRef.current.call("trilium_recent", {
               limit: 20,
+              includePreview,
               ...(activeProject ? { project: activeProject } : {}),
               ...(activeAncestor ? { ancestorNoteId: activeAncestor } : {}),
             });
@@ -220,7 +279,7 @@ export function useTrilium(projectFilter?: ActiveProjectFilter) {
         }
       }
     },
-    [activeProject, activeAncestor],
+    [activeProject, activeAncestor, topicMode, viewMode],
   );
 
   // Первичная загрузка (строго один раз)
@@ -375,6 +434,50 @@ export function useTrilium(projectFilter?: ActiveProjectFilter) {
     [executeSearch, loadTopics, queryText, selectedTopics, showNotice],
   );
 
+  const openInDesktop = useCallback(
+    async (noteId: string, noteTitle: string) => {
+      try {
+        await navigator.clipboard.writeText(noteTitle);
+      } catch {
+        // буфер обмена может быть недоступен
+      }
+      try {
+        const res = await rpcRef.current.call("trilium_open_desktop", { noteId });
+        if (res.ok) {
+          if (res.data.method === "activated") showNotice(S.openDesktopActivated);
+          else if (res.data.method === "launched") showNotice(S.openDesktopLaunched);
+          else showNotice(S.linkCopied);
+          return;
+        }
+      } catch {
+        // fallback на уведомление о копировании
+      }
+      showNotice(S.linkCopied);
+    },
+    [showNotice],
+  );
+
+  const openInBrowser = useCallback(
+    async (noteId: string, noteUrl: string) => {
+      try {
+        const res = await rpcRef.current.call("trilium_open_browser", { noteId });
+        if (res.ok && res.data.opened) {
+          showNotice(S.openBrowserDone);
+          return;
+        }
+      } catch {
+        // fallback на копирование ссылки
+      }
+      try {
+        await navigator.clipboard.writeText(noteUrl);
+      } catch {
+        // ignore
+      }
+      showNotice(S.linkCopied);
+    },
+    [showNotice],
+  );
+
   return {
     connectionState,
     triliumVersion,
@@ -382,6 +485,12 @@ export function useTrilium(projectFilter?: ActiveProjectFilter) {
     queryText,
     setQueryText,
     selectedTopics,
+    topicMode,
+    setTopicMode,
+    viewMode,
+    setViewMode,
+    layoutMode,
+    setLayoutMode,
     toggleTopic,
     clearTopics,
     items,
@@ -404,6 +513,8 @@ export function useTrilium(projectFilter?: ActiveProjectFilter) {
     retryAll,
     fetchNoteDetail,
     askAgent,
+    openInDesktop,
+    openInBrowser,
     captureNote,
     notice,
     showNotice,
