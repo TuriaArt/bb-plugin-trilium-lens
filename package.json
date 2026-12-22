@@ -1,0 +1,57 @@
+{
+  "name": "bb-plugin-trilium-lens",
+  "version": "0.1.0",
+  "license": "MIT",
+  "author": "TuriaArt",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TuriaArt/bb-plugin-trilium-lens.git"
+  },
+  "type": "module",
+  "keywords": [
+    "bb-plugin",
+    "trilium",
+    "knowledge-base",
+    "search",
+    "bento-widget",
+    "etapi",
+    "blind-vault"
+  ],
+  "engines": {
+    "bb": ">=0.52",
+    "bbPluginSdk": ">=0.6.255"
+  },
+  "bb": {
+    "name": "Trilium Lens",
+    "description": "Search your local Trilium Notes base from BB with hover previews, #topic chips, project filters, and quick capture via Blind Vault.",
+    "branding": {
+      "icon": "Search"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx"
+  },
+  "bbMarketplace": {
+    "category": "memory-and-context",
+    "secondaryCategories": [
+      "utilities"
+    ]
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "build": "bb plugin build"
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@radix-ui/react-hover-card": "^1.2.2",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.2.4"
+  }
+}
