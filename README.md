@@ -47,6 +47,12 @@ npm run build
 bb plugin reload trilium-lens
 ```
 
+## Update Safety Rules (GG / BB Desktop)
+
+- Never hardcode `Programs\bb\...\bb.cmd` or `Programs\GG\...\bb.cmd`. Always resolve the CLI via `resolveBbCmd()` (`BB_CLI` → `Programs\GG` → `Programs\bb` → `PATH`).
+- Keep custom features in standalone plugins tracked in Git rather than editing GG Desktop installation files.
+- After upgrading GG Desktop, run the healthcheck script to verify MCP connections, Blind Vault runners, and plugin RPCs.
+
 ## License
 
 MIT © 2026 TuriaArt

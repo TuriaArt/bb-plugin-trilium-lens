@@ -144,7 +144,7 @@ export default async function plugin(bb: BbPluginApi) {
       };
     },
 
-    trilium_ask_agent: async ({ noteId, question }) => {
+    trilium_ask_agent: async ({ noteId, question, mode = "new", projectId, threadId }) => {
       const detail = await client.noteDetail(noteId);
       if (!detail.ok) {
         return { ok: false as const, error: detail.error };
@@ -174,8 +174,34 @@ export default async function plugin(bb: BbPluginApi) {
         .join("\n");
 
       try {
+        if (mode === "active") {
+          let targetThreadId = (threadId || "").trim();
+          if (!targetThreadId) {
+            const list = await bb.sdk.threads.list({ limit: 30, archived: false, includeHidden: false });
+            const candidates = Array.isArray(list) ? list : [];
+            candidates.sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+            targetThreadId = candidates[0]?.id || "";
+          }
+          if (targetThreadId) {
+            await bb.sdk.threads.send({
+              threadId: targetThreadId,
+              mode: "auto",
+              input: [{ type: "text", text: prompt, mentions: [] }],
+            });
+            bb.log.info(`trilium_ask_agent sent to active threadId=${targetThreadId} noteId=${note.id}`);
+            return {
+              ok: true as const,
+              data: {
+                summaryRu: "",
+                threadId: targetThreadId,
+              },
+            };
+          }
+        }
+
         const projects = await bb.sdk.projects.list({ includePersonal: true });
         const targetProject =
+          (projectId ? projects.find((p) => p.id === projectId) : undefined) ??
           projects.find((p) => p.id !== "proj_personal") ??
           projects[0];
 
@@ -194,7 +220,7 @@ export default async function plugin(bb: BbPluginApi) {
           pluginMetadata: { triliumNoteId: note.id },
         });
 
-        bb.log.info(`trilium_ask_agent spawned thread for noteId=${note.id}`);
+        bb.log.info(`trilium_ask_agent spawned threadId=${thread.id} for noteId=${note.id}`);
         return {
           ok: true as const,
           data: {
@@ -202,11 +228,12 @@ export default async function plugin(bb: BbPluginApi) {
             threadId: thread.id,
           },
         };
-      } catch {
-        bb.log.warn(`trilium_ask_agent failed for noteId=${note.id}`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message.slice(0, 120) : "unknown_error";
+        bb.log.warn(`trilium_ask_agent failed mode=${mode} noteId=${note.id}: ${msg}`);
         return {
           ok: false as const,
-          error: { code: "INTERNAL" as const, message: S.errAgentSpawn },
+          error: { code: "INTERNAL" as const, message: `${S.errAgentSpawn} (${msg})` },
         };
       }
     },

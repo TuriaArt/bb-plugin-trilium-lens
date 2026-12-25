@@ -221,23 +221,36 @@ async function run() {
     const hasMore = safe.length > offset + limit;
     const cache = new Map();
     for (const n of safe) cache.set(n.noteId, n);
-    const enriched = [];
-    for (const n of page) {
-      const parentPath = await resolveParentPath(n, cache);
-      const relations = await enrichRelations(n, cache);
-      let content = "";
-      if (req.includePreview) {
-        try {
-          const contentResp = await etapiFetch("/notes/" + encodeURIComponent(n.noteId) + "/content");
-          if (contentResp.ok) {
-            content = await contentResp.text();
-          }
-        } catch {
-          // пропускаем превью при ошибке чтения отдельной заметки
-        }
-      }
-      enriched.push({ note: n, parentPath, relations, content });
-    }
+    const enriched = await Promise.all(
+      page.map(async (n) => {
+        const [parentPath, relations, content] = await Promise.all([
+          resolveParentPath(n, cache),
+          enrichRelations(n, cache),
+          req.includePreview && n.type !== "image" && n.type !== "file"
+            ? (async () => {
+                try {
+                  const ctrl = new AbortController();
+                  const timer = setTimeout(() => ctrl.abort(), 3000);
+                  try {
+                    const contentResp = await fetch(
+                      baseUrl + "/notes/" + encodeURIComponent(n.noteId) + "/content",
+                      { headers, signal: ctrl.signal },
+                    );
+                    if (!contentResp.ok) return "";
+                    const raw = await contentResp.text();
+                    return raw.length > 4000 ? raw.slice(0, 4000) : raw;
+                  } finally {
+                    clearTimeout(timer);
+                  }
+                } catch {
+                  return "";
+                }
+              })()
+            : Promise.resolve(""),
+        ]);
+        return { note: n, parentPath, relations, content };
+      }),
+    );
     return { ok: true, data: { items: enriched, hasMore } };
   }
 
@@ -252,7 +265,8 @@ async function run() {
     let content = "";
     const contentResp = await etapiFetch("/notes/" + encodeURIComponent(req.noteId) + "/content");
     if (contentResp.ok) {
-      content = await contentResp.text();
+      const rawContent = await contentResp.text();
+      content = rawContent.length > 12000 ? rawContent.slice(0, 12000) : rawContent;
     } else if (contentResp.status === 404) {
       return { ok: false, errorCode: "NOT_FOUND" };
     }
@@ -402,23 +416,45 @@ async function ensureWorkerScript(): Promise<string> {
 }
 
 function resolveBbCmd(): { cmd: string; prefixArgs: string[] } {
-  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-  const bbCmd = path.join(
-    localAppData,
-    "Programs",
-    "bb",
-    "resources",
-    "app.asar.unpacked",
-    "node_modules",
-    "bb-app",
-    "host-daemon",
-    "dist",
-    "bb.cmd",
-  );
-  if (process.platform === "win32" && existsSync(bbCmd)) {
-    return { cmd: "cmd.exe", prefixArgs: ["/c", bbCmd] };
+  if (process.platform !== "win32") {
+    const envCli = process.env.BB_CLI?.trim();
+    return { cmd: envCli || "bb", prefixArgs: [] };
   }
-  return { cmd: "bb", prefixArgs: [] };
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+  const envCli = process.env.BB_CLI?.trim();
+  const candidates: string[] = [];
+  if (envCli) {
+    if (!envCli.toLowerCase().endsWith(".cmd")) candidates.push(`${envCli}.cmd`);
+    candidates.push(envCli);
+  }
+  for (const appDir of ["GG", "bb"]) {
+    candidates.push(
+      path.join(
+        localAppData,
+        "Programs",
+        appDir,
+        "resources",
+        "app.asar.unpacked",
+        "node_modules",
+        "bb-app",
+        "host-daemon",
+        "dist",
+        "bb.cmd",
+      ),
+    );
+  }
+  for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+    const trimmed = dir.trim();
+    if (!trimmed) continue;
+    candidates.push(path.join(trimmed, "bb.cmd"), path.join(trimmed, "bb.exe"));
+  }
+  const bbCmd = candidates.find((p) => existsSync(p));
+  if (bbCmd) {
+    return bbCmd.toLowerCase().endsWith(".cmd")
+      ? { cmd: "cmd.exe", prefixArgs: ["/c", bbCmd] }
+      : { cmd: bbCmd, prefixArgs: [] };
+  }
+  return { cmd: "cmd.exe", prefixArgs: ["/c", "bb"] };
 }
 
 export const defaultBlindVaultRunner: EtapiWorkerRunner = async (req) => {
@@ -570,7 +606,7 @@ export function createTriliumClient(options?: {
 
     if (!resp.ok) {
       const error = mapWorkerError(resp);
-      log?.warn(`trilium_search failed: code=${error.code}`);
+      log?.warn(`trilium_search failed: code=${error.code} reason=${resp.message || resp.status || "unknown"}`);
       return { ok: false, error };
     }
 

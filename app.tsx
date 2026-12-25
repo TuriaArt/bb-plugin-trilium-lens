@@ -266,13 +266,21 @@ function TriliumLensView({
   );
 
   const handleAskAgent = useCallback(
-    async (noteId: string) => {
-      const res = await trilium.askAgent(noteId);
-      if (res.ok && res.data.threadId) {
+    async (noteId: string, mode: "new" | "active"): Promise<string | null> => {
+      const res = await trilium.askAgent(noteId, {
+        mode,
+        projectId: projectId || undefined,
+        threadId: bbContext.threadId || undefined,
+      });
+      if (!res.ok) {
+        return res.error.message;
+      }
+      if (res.data.threadId) {
         navigate.toThread(res.data.threadId);
       }
+      return null;
     },
-    [navigate, trilium],
+    [navigate, trilium, projectId, bbContext.threadId],
   );
 
   const handleOpenRelation = useCallback(

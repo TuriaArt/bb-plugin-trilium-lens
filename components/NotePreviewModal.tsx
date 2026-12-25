@@ -16,7 +16,7 @@ interface NotePreviewModalProps {
   onOpenDesktop: (noteId: string, noteTitle: string) => void;
   onOpenBrowser: (noteId: string, url: string) => void;
   onOpenInPanel: (url: string, noteId: string) => void;
-  onAskAgent: (noteId: string) => Promise<void>;
+  onAskAgent: (noteId: string, mode: "new" | "active") => Promise<string | null>;
   onSelectTopic?: (topic: string) => void;
   onOpenRelation?: (targetTitle: string) => void;
 }
@@ -100,7 +100,8 @@ export function NotePreviewModal({
   const [detail, setDetail] = useState<NoteDetailData | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [asking, setAsking] = useState(false);
+  const [askingMode, setAskingMode] = useState<"new" | "active" | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [resizing, setResizing] = useState(false);
   const sizeRef = useRef(size);
   sizeRef.current = size;
@@ -182,13 +183,19 @@ export function NotePreviewModal({
     window.addEventListener("pointercancel", onUp);
   };
 
-  const handleAsk = async () => {
-    if (asking) return;
-    setAsking(true);
+  const handleAsk = async (mode: "new" | "active") => {
+    if (askingMode) return;
+    setAskingMode(mode);
+    setActionError(null);
     try {
-      await onAskAgent(note.id);
+      const err = await onAskAgent(note.id, mode);
+      if (err) {
+        setActionError(err);
+      } else {
+        onClose();
+      }
     } finally {
-      setAsking(false);
+      setAskingMode(null);
     }
   };
 
@@ -325,6 +332,11 @@ export function NotePreviewModal({
 
         {/* Фиксированный футер — кнопки никогда не обрезаются */}
         <div className="tl-modal-footer">
+          {actionError && (
+            <div className="tl-error-inline tl-modal-action-error" role="alert">
+              {actionError}
+            </div>
+          )}
           {dateLabel ? (
             <span className="tl-date-label">
               {S.modifiedPrefix} {dateLabel}
@@ -359,11 +371,21 @@ export function NotePreviewModal({
             </button>
             <button
               type="button"
-              className="tl-btn tl-btn-primary"
-              onClick={() => void handleAsk()}
-              disabled={asking}
+              className="tl-btn tl-btn-secondary"
+              onClick={() => void handleAsk("active")}
+              disabled={askingMode !== null}
+              title="Отправить заметку в текущий / последний активный чат BB"
             >
-              {asking ? S.askingAgent : S.askAgent}
+              {askingMode === "active" ? S.askingAgent : S.askAgentActive}
+            </button>
+            <button
+              type="button"
+              className="tl-btn tl-btn-primary"
+              onClick={() => void handleAsk("new")}
+              disabled={askingMode !== null}
+              title="Создать новый чат BB с этой заметкой"
+            >
+              {askingMode === "new" ? S.askingAgent : S.askAgentNew}
             </button>
           </div>
         </div>

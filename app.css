@@ -964,6 +964,10 @@
   background: var(--popover, var(--card, #1c1c20));
 }
 
+.tl-modal-action-error {
+  flex: 1 0 100%;
+}
+
 /* Невидимые широкие зоны перетаскивания по всем рёбрам и углам */
 .tl-resize-edge {
   position: absolute;

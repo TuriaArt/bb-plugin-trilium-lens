@@ -136,6 +136,9 @@ export type BranchOption = z.infer<typeof branchOptionSchema>;
 export const askAgentInputSchema = z.object({
   noteId: z.string().trim().min(1).max(64),
   question: z.string().trim().min(1).max(1000).optional(),
+  mode: z.enum(["new", "active"]).default("new"),
+  projectId: z.string().trim().max(64).optional(),
+  threadId: z.string().trim().max(64).optional(),
 });
 
 export type AskAgentInput = z.infer<typeof askAgentInputSchema>;

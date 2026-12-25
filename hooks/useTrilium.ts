@@ -387,9 +387,18 @@ export function useTrilium(projectFilter?: ActiveProjectFilter) {
   );
 
   const askAgent = useCallback(
-    async (noteId: string, question?: string) => {
+    async (
+      noteId: string,
+      options?: { mode?: "new" | "active"; question?: string; projectId?: string; threadId?: string },
+    ) => {
       try {
-        const res = await rpcRef.current.call("trilium_ask_agent", { noteId, question });
+        const res = await rpcRef.current.call("trilium_ask_agent", {
+          noteId,
+          mode: options?.mode ?? "new",
+          ...(options?.question ? { question: options.question } : {}),
+          ...(options?.projectId ? { projectId: options.projectId } : {}),
+          ...(options?.threadId ? { threadId: options.threadId } : {}),
+        });
         if (!res.ok) {
           if (res.error.code === "NOT_FOUND") {
             setItems((prev) => prev.filter((n) => n.id !== noteId));
@@ -401,8 +410,12 @@ export function useTrilium(projectFilter?: ActiveProjectFilter) {
           return res;
         }
         return res;
-      } catch {
-        return { ok: false as const, error: { code: "INTERNAL" as const, message: S.errAgentSpawn } };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message.slice(0, 120) : "";
+        return {
+          ok: false as const,
+          error: { code: "INTERNAL" as const, message: msg ? `${S.errAgentSpawn} (${msg})` : S.errAgentSpawn },
+        };
       }
     },
     [executeSearch, queryText, selectedTopics, showNotice],
